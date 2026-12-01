@@ -1,0 +1,5 @@
+sympy>=1.12
+pandas>=2.0
+numpy>=1.24
+gradio>=4.0
+matplotlib>=3.7
