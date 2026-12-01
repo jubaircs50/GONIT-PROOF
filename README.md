@@ -1,63 +1,62 @@
 # GONIT-PROOF v2.1 & BanglaProcessBench
 
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![SymPy](https://img.shields.io/badge/Symbolic-SymPy-3B5526)](https://www.sympy.org/)
-[![Gradio Demo](https://img.shields.io/badge/Demo-Gradio-F97316)](app/hf_space_app.py)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+A SymPy-based step verifier for Bengali and LaTeX math solutions, along with **BanglaProcessBench** (a 100-problem human-audited sample from `kawchar85/Bangla-Math`).
 
-**GONIT-PROOF v2.1** is a zero-training neuro-symbolic step verifier for Bengali & LaTeX mathematical reasoning, paired with **BanglaProcessBench** — a 100-problem human-audited step-verification benchmark derived from `kawchar85/Bangla-Math`.
+![Verifier ablation and step breakdown](results/figures/fig1_ablation_evolution.png)
 
-![GONIT-PROOF v2.1 Ablation and Step Audit](results/figures/fig1_ablation_evolution.png)
+## What this repo does
 
-## Key Empirical Findings
+Most Bengali math benchmarks only check the final boxed answer. When reading through `kawchar85/Bangla-Math` (1,455 problems), I noticed many solutions reach the right final answer with broken intermediate steps.
 
-1. **Symbolic Verifier Evolution ($N=1,455$ problems, $12,884$ steps):** Hardening SymPy (`v2.1`) raises row verification coverage from **60.14%** (`v1` Regex+AST) to **80.82%** (+20.69 pp) while cutting **252 false-positive flags** compared to naive SymPy (`v2`: 703 -> `v2.1`: 451 flagged rows, including 425 `RIGHT_ANSWER_WRONG_REASONING` cases).
-2. **BanglaProcessBench Human Audit ($N=100$):** Line-by-line manual auditing reveals that **40%** of sampled solutions contain genuine flaws (**23%** right answer with wrong/incomplete reasoning; **17%** wrong answer or insufficient information). Against human ground truth, pure symbolic checkers show modest precision (`v1`: 47.73% Precision, 50.00% F1, $\kappa=0.1393$; `v2.1`: 38.00% Precision, 42.22% F1, $\kappa=-0.0400$), diagnosing why hybrid symbolic + LLM verification is essential for Olympiad prose.
-3. **LLM-as-a-Judge & Best-of-3 Reranking (`Qwen/Qwen2.5-3B-Instruct`):** On an easier short-CoT slice ($N=25$), `v2.1` Best-of-3 reranking lifts accuracy from **20.0%** to **24.0%** (+4.0 pp), while Olympiad problems ($N=20$) remain at 0.0%. Across $N=24$ LLM-as-a-Judge audits, `v1` achieves **70.83% agreement** ($\kappa=0.3636$) and `v2.1` achieves **58.33% agreement** ($\kappa=0.1667$).
+This project tests how far a zero-training symbolic verifier (`SymPy`) can go on Bengali/LaTeX solutions:
 
-![Human Audit and Best-of-3 Reranking](results/figures/fig2_human_audit_and_reranking.png)
+- `v1`: simple Regex + Python AST arithmetic checker
+- `v2`: first SymPy prototype (higher coverage, but 703 flagged rows with many parser false alarms)
+- `v2.1`: fixed 5 parser issues (clause splitting, LaTeX `floor`/`binom`, multi-variable definitions, solution-set disjointness, and subscript guards)
 
-## Summary Tables
+## Main results
 
-### 1. Dataset-Scale Ablation (`kawchar85/Bangla-Math`, $N=1,455$)
-| Verifier Version | Row Coverage (%) | Flagged Rows | Flagged Rate (%) |
+### 1. Full dataset audit (`kawchar85/Bangla-Math`, N = 1,455)
+
+| Version | Row Coverage (%) | Flagged Rows | Flagged Rate (%) |
 | :--- | :---: | :---: | :---: |
-| GONIT-PROOF v1 (Regex+AST) | 60.14 | 531 | 36.49 |
-| GONIT-PROOF v2 (Naive SymPy) | 78.01 | 703 | 48.32 |
-| **GONIT-PROOF v2.1 (Hardened SymPy)** | **80.82** | **451** | **31.00** |
+| v1 (Regex + AST) | 60.14 | 531 | 36.49 |
+| v2 (Naive SymPy) | 78.01 | 703 | 48.32 |
+| v2.1 (Hardened SymPy) | 80.82 | 451 | 31.00 |
 
-### 2. BanglaProcessBench Human Audit ($N=100$: 60 Correct, 23 Weak Reasoning, 17 Wrong/Incomplete)
-| Verifier | Precision (%) | Recall (%) | F1 (%) | Accuracy (%) | Cohen's $\kappa$ |
+Out of 12,884 steps checked by `v2.1`: 4,112 were verified correct, 2,502 were tracked definitions/equations, 4,191 were unparseable prose, and 2,079 were flagged (`1,195` algebraic step drift, `828` arithmetic errors, `56` algebraic identity errors).
+
+### 2. Human audit (`BanglaProcessBench`, N = 100)
+
+I manually checked 100 solutions line-by-line (50 flagged by `v2.1`, 50 unflagged):
+- 60 correct
+- 23 right final answer, wrong or incomplete reasoning
+- 17 wrong answer or missing problem info/diagram
+
+| Verifier | Precision (%) | Recall (%) | F1 (%) | Accuracy (%) | Cohen's kappa |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **v1 (Regex+AST)** | **47.73** | **52.50** | **50.00** | **58.00** | **0.1393** |
+| v1 (Regex + AST) | 47.73 | 52.50 | 50.00 | 58.00 | 0.1393 |
 | v2.1 (Hardened SymPy) | 38.00 | 47.50 | 42.22 | 48.00 | -0.0400 |
 
-## Repository Structure
+Pure symbolic checking still over-flags multi-case Olympiad algebra (31 false positives) and misses incomplete proofs or missing figures (21 false negatives).
 
-```text
-GONIT-PROOF/
-├── src/gonit_proof_v21.py                     # Core Bengali-LaTeX SymPy verifier
-├── app/hf_space_app.py                        # Gradio web app (Hugging Face Spaces ready)
-├── data/BanglaProcessBench/
-│   └── bangla_process_bench_100_audit.csv     # 100-problem human-audited benchmark
-├── notebooks/
-│   └── GONIT_PROOF_v2.1_Complete_Kaggle.ipynb # Full reproducible Kaggle GPU notebook
-├── results/
-│   ├── research_results_summary.json          # Dataset-scale ablation summary
-│   ├── human_audit_metrics.json               # Human audit, LLM-judge & Best-of-3 metrics
-│   ├── llm_judge_results.csv                  # Qwen2.5-3B LLM-as-a-Judge outputs (N=24)
-│   ├── v21_row_level_results.csv              # Row-level audit across all 1,455 problems
-│   ├── v21_step_level_results.csv             # All 12,884 symbolic step checks
-│   ├── v21_flagged_examples.csv               # All 451 flagged solutions
-│   └── figures/                               # Publication-ready 300-DPI figures
-├── paper/
-│   ├── GONIT_PROOF_Preprint.pdf               # 4-page 2-column LaTeX preprint
-│   └── GONIT_PROOF_Preprint.tex               # Full LaTeX source
-├── requirements.txt
-└── LICENSE
-```
+### 3. Qwen2.5-3B Best-of-3 and LLM-as-a-Judge
 
-## Quickstart
+- **Best-of-3 reranking (`v2.1`):** 20.0% -> 24.0% (+4.0 pp) on a 25-problem shorter slice; 0.0% -> 0.0% on a 20-problem Olympiad slice.
+- **LLM-as-a-Judge agreement (N = 24):** `v1` agrees 70.83% (kappa = 0.3636); `v2.1` agrees 58.33% (kappa = 0.1667).
+
+![Human audit and Best-of-3 reranking](results/figures/fig2_human_audit_and_reranking.png)
+
+## Files
+
+- `src/gonit_proof_v21.py` - verifier code
+- `app/hf_space_app.py` - Gradio demo app
+- `data/BanglaProcessBench/bangla_process_bench_100_audit.csv` - 100 human-audited rows
+- `notebooks/GONIT_PROOF_v2.1_Complete_Kaggle.ipynb` - Kaggle GPU notebook
+- `results/` - CSV/JSON logs and plots
+- `paper/GONIT_PROOF_Preprint.pdf` - 4-page technical report
+
+## Quick start
 
 ```bash
 pip install -r requirements.txt
@@ -65,4 +64,5 @@ python app/hf_space_app.py
 ```
 
 ## License
-Released under the [MIT License](LICENSE).
+
+MIT License. See [LICENSE](LICENSE).

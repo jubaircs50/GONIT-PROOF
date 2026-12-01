@@ -1,18 +1,5 @@
-"""GONIT-PROOF v2.1: Precision-Hardened Neuro-Symbolic Verifier for Bengali Math.
+"""SymPy-based step verifier for Bengali and LaTeX math solutions (v2.1)."""
 
-Upgrades from v2 -> v2.1 (driven by systematic error audit on Bangla-Math):
-1. Clause splitting before '=' extraction: splits on ',', ';', '\implies', 'and',
-   'to', 'remainder', etc., eliminating prose-gap implicit multiplication bugs.
-2. Native LaTeX function support: \lfloor...\rfloor -> floor(...),
-   \lceil...\rceil -> ceiling(...), \binom{n}{k} -> binomial(n, k).
-3. Multi-variable definitions (e.g., n = a^2 - b^2) classified as
-   TRACKED_DEFINITION instead of false ALGEBRAIC_IDENTITY_ERROR.
-4. Solution-set disjointness check: only flags ALGEBRAIC_STEP_DRIFT when
-   prev_sols.isdisjoint(curr_sols), fixing valid implications like p=5 -> p^2=25.
-5. Subscript/sequence guard (a_n, h_1, AB) to prevent corrupted variable parsing.
-6. Built-in 3-way ablation (v1 vs v2 vs v2.1), Kaggle GPU LLM-as-a-Judge &
-   Best-of-N experiment runner, and LaTeX table exporter.
-"""
 from __future__ import annotations
 
 import ast
@@ -123,9 +110,7 @@ def normalize_math_text(value: Any) -> str:
     return text
 
 
-# ---------------------------------------------------------------------------
 # v1 Baseline (AST Arithmetic Only)
-# ---------------------------------------------------------------------------
 class UnsafeExpression(ValueError):
     pass
 
@@ -223,9 +208,7 @@ def verify_solution_v1(solution_text: Any) -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------
 # v2.1 Precision-Hardened Symbolic Engine
-# ---------------------------------------------------------------------------
 PROTECTED_FUNCS = ("sqrt", "floor", "ceiling", "binomial")
 
 
@@ -242,7 +225,7 @@ def _clean_expr_str(expr: str) -> str:
 
 
 def _extract_contiguous_math(side_text: str, from_right: bool) -> str | None:
-    """Extract only the contiguous math expression directly touching '=' without gluing across prose."""
+    """Pull out the math expression next to '=' without grabbing surrounding prose."""
     # Reject subscripted sequences (a_n, x_1) or multi-letter geometry segments (AB, BI)
     # by turning them into hard boundary markers
     s = side_text
@@ -353,7 +336,7 @@ def verify_solution_v21(
     reference_answer: Any = None,
     tolerance: float = 1e-6,
 ) -> dict[str, Any]:
-    """Precision-hardened SymPy symbolic + multi-step algebraic verifier (v2.1)."""
+    """Verify extracted steps with SymPy and track variable states across lines."""
     text = normalize_math_text(solution_text)
     lines = re.split(r"[\n\r]+|(?<=[।;])\s*", text)
     checks: list[StepCheckV21] = []
@@ -545,9 +528,7 @@ def verify_solution_v21(
     }
 
 
-# ---------------------------------------------------------------------------
 # Dataset Loader, 3-Way Ablation, Best-of-N, LLM Judge & LaTeX Exporter
-# ---------------------------------------------------------------------------
 def _first_existing_column(df: pd.DataFrame, aliases: Iterable[str]) -> str | None:
     lookup = {str(c).strip().lower(): c for c in df.columns}
     for alias in aliases:
@@ -707,7 +688,7 @@ def compute_research_metrics(annotated_df: pd.DataFrame) -> dict[str, Any]:
 
 
 class KaggleGPULLMRunner:
-    """Runs Qwen2.5-3B-Instruct on Kaggle T4/P100 GPU for Best-of-N & LLM-as-a-Judge."""
+    """Run Qwen2.5-3B-Instruct on GPU for Best-of-N reranking and LLM-as-a-Judge."""
 
     def __init__(self, model_id: str = "Qwen/Qwen2.5-3B-Instruct"):
         import torch
