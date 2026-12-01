@@ -1,0 +1,235 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[a4paper,margin=18mm,columnsep=6mm]{geometry}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{primary}{RGB}{29,78,216}
+\definecolor{slate}{RGB}{51,65,85}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=primary,
+  citecolor=primary,
+  urlcolor=primary,
+  pdftitle={GONIT-PROOF v2.1 and BanglaProcessBench: Neuro-Symbolic Step-Level Process Verification for Bengali Mathematical Reasoning},
+  pdfauthor={[Author Name]}
+}
+
+\setlength{\parskip}{4pt plus 1pt minus 1pt}
+\captionsetup{font=small,labelfont=bf}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{slate}\textit{GONIT-PROOF v2.1 \& BanglaProcessBench}}
+\fancyhead[R]{\footnotesize\color{slate}Preprint --- December 2026}
+\fancyfoot[C]{\footnotesize\color{slate}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\takeaway}[2]{%
+  \vspace{4pt}\noindent\colorbox{primary!8}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{3pt}\footnotesize\textbf{\color{primary}#1:}\hspace{0.4em}#2\vspace{3pt}%
+    }%
+  }\vspace{4pt}%
+}
+
+\title{\vspace{-1.2cm}\Large\bfseries GONIT-PROOF v2.1 and BanglaProcessBench: Neuro-Symbolic Step-Level Process Verification for Bengali Mathematical Reasoning}
+
+\author{%
+  \normalsize\textbf{[Author Name]}\\[2pt]
+  \footnotesize Independent Researcher, Dhaka, Bangladesh\\
+  \footnotesize Code, Benchmark \& Demo: \texttt{https://github.com/[username]/GONIT-PROOF}
+}
+
+\date{\footnotesize December 2026}
+
+\begin{document}
+\twocolumn[
+\begin{@twocolumnfalse}
+\maketitle
+\vspace{-0.4cm}
+\begin{abstract}
+\noindent Large language models (LLMs) solving Bengali Olympiad and school-level mathematics frequently exhibit \emph{right-answer, wrong-reasoning} failures---producing a matching final boxed answer through invalid intermediate algebra, counting mistakes, or unsubstantiated leaps. Existing Bengali math evaluations focus almost exclusively on final-answer accuracy, leaving step-level reasoning unverified. We present \textbf{GONIT-PROOF v2.1}, an open neuro-symbolic step verifier powered by SymPy that normalizes Bengali numerals, Bengali algebraic variables, and LaTeX equations without requiring GPU training, alongside \textbf{BanglaProcessBench}, a 100-problem human-audited step-verification benchmark. Across all 1,455 problems in \texttt{kawchar85/Bangla-Math} (12,884 symbolic steps), \texttt{v2.1} raises row verification coverage from \textbf{60.14\%} (Regex+AST baseline \texttt{v1}) to \textbf{80.82\%} (+20.69\,pp) while eliminating 252 false-positive flags compared to a naive SymPy implementation (\texttt{v2}: 703 $\to$ \texttt{v2.1}: 451 flagged rows, including 425 \texttt{RIGHT\_ANSWER\_WRONG\_REASONING} cases). In inference-time test scaling with \texttt{Qwen/Qwen2.5-3B-Instruct}, \texttt{v2.1} Best-of-3 reranking improves accuracy on an easier short-CoT slice ($N=25$) from \textbf{20.0\%} to \textbf{24.0\%} (+4.0\,pp), while Olympiad problems ($N=20$) remain at 0.0\%. Crucially, our 100-problem human audit reveals that \textbf{40\%} of dataset solutions contain genuine reasoning flaws (23\% right answer with weak/wrong reasoning; 17\% wrong answer or insufficient information), yet pure symbolic verifiers achieve modest precision against human judgment (\texttt{v1}: 47.73\% Precision, 50.00\% F1, $\kappa=0.1393$; \texttt{v2.1}: 38.00\% Precision, 42.22\% F1, $\kappa=-0.0400$). Together with a 24-problem \texttt{Qwen2.5-3B} LLM-as-a-Judge agreement study (70.83\% agreement with \texttt{v1}, $\kappa=0.3636$), our findings provide an honest empirical diagnosis of why pure symbolic verifiers struggle on multi-equation Olympiad prose and motivate hybrid neuro-symbolic verification for low-resource languages.
+\end{abstract}
+\vspace{0.35cm}
+\end{@twocolumnfalse}
+]
+
+\section{Introduction}
+
+Recent benchmarks for Bengali mathematical reasoning---including BanglaMATH \cite{banglamath2025}, GanitLLM \cite{ganitllm2026}, and GSM-Plus-BN \cite{gsmplusbn2026}---highlight a persistent capability gap between English and Bengali chain-of-thought (CoT) reasoning. Yet final-answer accuracy alone is an incomplete signal: a candidate solution can match the ground-truth boxed answer while relying on erroneous modular arithmetic, invalid counting, or unproved inductive leaps. Process Reward Models (PRMs) and verifier-guided Best-of-$N$ decoding \cite{bestofl2026} mitigate this failure mode in English, but training neural PRMs for Bengali is bottlenecked by the absence of step-annotated Bengali corpora.
+
+We investigate how far a lightweight, zero-training \textbf{symbolic verifier} can go in auditing Bengali mathematical reasoning and guiding inference-time reranking. We introduce \textbf{GONIT-PROOF v2.1}, a hardened SymPy verification engine tailored to mixed Bengali--English--LaTeX solutions, and \textbf{BanglaProcessBench}, a 100-problem human-audited benchmark distinguishing valid reasoning from \emph{right-answer, wrong-reasoning} and \emph{wrong-answer / insufficient-information} cases.
+
+Our work makes four concrete contributions:
+\begin{enumerate}
+  \setlength{\itemsep}{2pt}\setlength{\parskip}{0pt}
+  \item \textbf{Iterative Neuro-Symbolic Verifier (\texttt{v1} $\to$ \texttt{v2} $\to$ \texttt{v2.1}):} Normalizes Bengali digits, Bengali variables, LaTeX fractions/powers, and multi-step equation chains, lifting row coverage on \texttt{Bangla-Math} ($N=1{,}455$) by +20.69\,pp while cutting 252 false flags relative to naive SymPy.
+  \item \textbf{Large-Scale Audit of \texttt{Bangla-Math}:} Audits 12,884 extracted steps across 1,455 solutions, categorizing arithmetic errors, algebraic step drift, identity errors, and unparseable narrative leaps.
+  \item \textbf{BanglaProcessBench ($N=100$ Human Audit):} Full manual audit revealing that 40\% of sampled solutions contain reasoning or answer flaws, exposing both false positives (context-switching equations) and false negatives (incomplete proofs) in symbolic verification.
+  \item \textbf{Inference-Time Best-of-3 \& LLM-as-a-Judge Study:} Evaluates \texttt{Qwen/Qwen2.5-3B-Instruct} under symbolic Best-of-3 reranking and measures agreement between symbolic verifiers and an LLM judge.
+\end{enumerate}
+
+\section{System Architecture: GONIT-PROOF v2.1}
+
+\subsection{Bengali--LaTeX Normalization and Equation Extraction}
+Solutions in \texttt{kawchar85/Bangla-Math} mix Bengali prose, English chain-of-thought, Unicode symbols, LaTeX display blocks (\texttt{\$\$...\$\$}, \texttt{\textbackslash[...\textbackslash]}), and embedded Python verification snippets. GONIT-PROOF normalizes Bengali numerals (\texttt{0}--\texttt{9} equivalents), maps common Bengali algebraic variables to canonical SymPy symbols, converts LaTeX constructs (\texttt{\textbackslash frac}, \texttt{\textbackslash sqrt}, \texttt{\textbackslash cdot}, \texttt{\textbackslash times}, exponents, implicit multiplication), and strips prose wrappers before parsing each equality chain $L_i = R_i$.
+
+\subsection{Five Hardening Fixes (\texttt{v2} $\to$ \texttt{v2.1})}
+Auditing 703 rows flagged by our initial naive SymPy prototype (\texttt{v2}) revealed five recurring false-positive failure modes that we systematically hardened in \texttt{v2.1}:
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Code-Block \& Assignment Isolation:} Distinguishes Python code assignments (\texttt{n = 155}) and variable definitions (\texttt{TRACKED\_DEFINITION}) from mathematical identities.
+  \item \textbf{Tolerance for Rounded Decimals:} Accounts for explicit approximations ($\approx$) and truncated floating-point intermediates.
+  \item \textbf{Implicit Multiplication \& LaTeX Delimiters:} Properly parses juxtaposed variables/coefficients ($2x$, $3(x+1)$) and cleans \texttt{\textbackslash boxed\{\}} wrappers.
+  \item \textbf{Scoped Context Tracking:} Separates independent problem-setup equations (\texttt{TRACKED\_EQUATION}) from derived algebraic transformations so defining a second constraint does not trigger false \texttt{ALGEBRAIC\_STEP\_DRIFT}.
+  \item \textbf{Graceful Parse Abstention:} Classifies prose-heavy or unsupported notation (e.g., congruence chains or set-builder text) as \texttt{UNPARSEABLE} rather than false errors.
+\end{enumerate}
+
+For each parsed step, \texttt{v2.1} evaluates symbolic equivalence $\text{simplify}(L_i - R_i) = 0$ and checks consistency against previously tracked symbol bindings, outputting one of five step statuses: \texttt{CORRECT}, \texttt{INCORRECT} (\texttt{ARITHMETIC\_ERROR}, \texttt{ALGEBRAIC\_STEP\_DRIFT}, or \texttt{ALGEBRAIC\_IDENTITY\_ERROR}), \texttt{TRACKED\_DEFINITION}, \texttt{TRACKED\_EQUATION}, or \texttt{UNPARSEABLE}.
+
+\section{Dataset-Scale Ablation on Bangla-Math ($N=1{,}455$)}
+
+Table~\ref{tab:ablation} and Figure~\ref{fig:ablation} summarize the progression from \texttt{v1} (Regex+AST) to \texttt{v2} (Naive SymPy) and \texttt{v2.1} (Hardened SymPy) across all 1,455 problems in \texttt{kawchar85/Bangla-Math}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Verifier ablation across all $N=1{,}455$ problems in \texttt{kawchar85/Bangla-Math}.}
+\label{tab:ablation}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+\textbf{Verifier Version} & \textbf{Row Coverage (\%)} & \textbf{Flagged Rows} & \textbf{Flagged Rate (\%)} \\
+\midrule
+GONIT-PROOF v1 (Regex+AST) & 60.14 & 531 & 36.49 \\
+GONIT-PROOF v2 (Naive SymPy) & 78.01 & 703 & 48.32 \\
+\textbf{GONIT-PROOF v2.1 (Hardened)} & \textbf{80.82} & \textbf{451} & \textbf{31.00} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig1_ablation_evolution.png}
+  \caption{Large-scale audit of \texttt{kawchar85/Bangla-Math} ($N=1{,}455$). (a) Iterative progression from \texttt{v1} to \texttt{v2.1} lifts row coverage by +20.69\,pp while eliminating 252 false-positive flags relative to naive SymPy (\texttt{v2}). (b) Distribution of all 12,884 symbolic steps inspected by \texttt{v2.1}.}
+  \label{fig:ablation}
+\end{figure*}
+
+Hardening SymPy in \texttt{v2.1} increases parseable row coverage to \textbf{80.82\%} (+20.69\,pp over \texttt{v1}) while reducing flagged rows from 703 (48.32\%) in \texttt{v2} down to \textbf{451} (31.00\%)---eliminating 252 false alarms. Notably, \textbf{425 of the 451} flagged rows match the dataset's reference final answer (\texttt{RIGHT\_ANSWER\_WRONG\_REASONING}).
+
+Across all \textbf{12,884 extracted steps} in \texttt{v2.1}: \textbf{4,112} (31.9\%) are verified \texttt{CORRECT}, \textbf{2,502} (19.4\%) are tracked definitions/equations (\texttt{1,484} definitions + \texttt{1,018} equations), \textbf{4,191} (32.5\%) are \texttt{UNPARSEABLE} prose/context lines, and \textbf{2,079} (16.1\%) are flagged \texttt{INCORRECT}---comprising \textbf{1,195} \texttt{ALGEBRAIC\_STEP\_DRIFT}, \textbf{828} \texttt{ARITHMETIC\_ERROR}, and \textbf{56} \texttt{ALGEBRAIC\_IDENTITY\_ERROR} steps.
+
+\section{BanglaProcessBench: 100-Problem Human Audit}
+
+\subsection{Annotation Protocol and Dataset Noise Discovery}
+To evaluate verifier precision and recall against true mathematical validity rather than proxy flags, we manually audited a stratified 100-problem sample (\textbf{BanglaProcessBench}: 50 flagged by \texttt{v2.1} and 50 unflagged by \texttt{v2.1}). Every solution was read line-by-line and assigned to one of three mutually exclusive categories:
+\begin{itemize}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Correct (\texttt{human\_has\_error = 0}): 60 / 100 (60\%)}. Both final answer and core mathematical reasoning are valid.
+  \item \textbf{Right Answer, Wrong/Incomplete Reasoning (\texttt{1}): 23 / 100 (23\%)}. Final answer matches, but intermediate steps contain calculation errors (e.g., invalid digit-frequency sums, wrong modulo $2^7$ claims, incorrect GCD/coordinate steps) or unproved case checks.
+  \item \textbf{Wrong Answer or Insufficient Information (\texttt{1}): 17 / 100 (17\%)}. Incorrect final answer, contradictory constraints, or missing problem diagrams (e.g., unrendered \texttt{\textbackslash includegraphics} geometry figures or map-coloring adjacency graphs).
+\end{itemize}
+
+\takeaway{Benchmark Insight}{40\% of sampled \texttt{Bangla-Math} solutions contain genuine reasoning or problem-completeness flaws---and 23\% reach the right boxed answer through flawed or incomplete reasoning.}
+
+\subsection{Verifier Precision, Recall, and Failure Diagnosis}
+Evaluating \texttt{v1} and \texttt{v2.1} against the 100 human ground-truth labels (40 error rows, 60 clean rows) reveals a sobering and scientifically important result (Table~\ref{tab:human_audit} and Figure~\ref{fig:human_rerank}a).
+
+\begin{table}[!htbp]
+\centering
+\caption{Evaluation against 100-problem human ground truth (\textbf{BanglaProcessBench}: 40 error, 60 clean).}
+\label{tab:human_audit}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Verifier} & \textbf{Prec. (\%)} & \textbf{Rec. (\%)} & \textbf{F1 (\%)} & \textbf{Acc. (\%)} & \textbf{Cohen's $\kappa$} \\
+\midrule
+v1 (Regex+AST) & \textbf{47.73} & \textbf{52.50} & \textbf{50.00} & \textbf{58.00} & \textbf{0.1393} \\
+v2.1 (Hardened SymPy) & 38.00 & 47.50 & 42.22 & 48.00 & $-0.0400$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Despite its much higher parsing coverage on the full dataset, \texttt{v2.1} exhibits lower precision (38.00\% vs.\ 47.73\%) and near-chance agreement ($\kappa = -0.0400$) on the 50/50 stratified Olympiad audit slice. Error analysis of the confusion matrix (\texttt{v2.1}: TP=19, FP=31, FN=21, TN=29) pinpoints two clear mechanisms:
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{31 False Positives (Over-Flagging Valid Multi-Context Prose):} 14 of 31 false positives stem from \texttt{ARITHMETIC\_ERROR} and 12 from \texttt{ALGEBRAIC\_STEP\_DRIFT}---typically triggered when valid solutions reuse variable names across cases, write modular congruences, or mix prose fractions with multi-step substitutions.
+  \item \textbf{21 False Negatives (Semantic \& Proof-Gap Blindness):} 11 missed errors are \texttt{RIGHT\_ANSWER\_WRONG\_OR\_INCOMPLETE\_REASONING} and 10 are \texttt{WRONG\_ANSWER\_OR\_INSUFFICIENT\_INFO}. Pure equation checkers cannot detect missing diagrams, unproved inductive leaps (e.g., testing $x \in \{2,\dots,6\}$ and concluding no larger solutions exist), or verbal counting errors that remain internally consistent within a single equation.
+\end{enumerate}
+
+\section{LLM-as-a-Judge Agreement and Best-of-3 Reranking}
+
+\subsection{Symbolic Verifier vs.\ LLM-as-a-Judge ($N=24$)}
+To compare symbolic auditing with neural verification, we evaluated \texttt{Qwen/Qwen2.5-3B-Instruct} as an LLM-as-a-Judge on a 24-problem subset (16 flagged by LLM, 8 clean; Table~\ref{tab:llm_judge}). Both \texttt{v1} (70.83\% agreement, $\kappa=0.3636$) and \texttt{v2.1} (58.33\% agreement, $\kappa=0.1667$) show fair-to-slight positive agreement with the neural judge, confirming that symbolic and neural verifiers catch partially complementary error classes.
+
+\begin{table}[!htbp]
+\centering
+\caption{Agreement between symbolic verifiers and \texttt{Qwen2.5-3B-Instruct} LLM-as-a-Judge ($N=24$).}
+\label{tab:llm_judge}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Comparison ($N=24$)} & \textbf{Agreement (\%)} & \textbf{Cohen's $\kappa$} & \textbf{TP / FP} & \textbf{FN / TN} \\
+\midrule
+v1 vs.\ LLM-Judge & \textbf{70.83} & \textbf{0.3636} & 12 / 4 & 3 / 5 \\
+v2.1 vs.\ LLM-Judge & 58.33 & 0.1667 & 9 / 7 & 3 / 5 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!htbp]
+  \centering
+  \includegraphics[width=0.96\textwidth]{fig2_human_audit_and_reranking.png}
+  \caption{(a) Human audit metrics on \textbf{BanglaProcessBench} ($N=100$), highlighting the precision--coverage tension in pure symbolic verification. (b) Inference-time Best-of-3 reranking with \texttt{Qwen2.5-3B-Instruct} guided by \texttt{v2.1}, yielding +4.0\,pp accuracy on shorter problems ($N=25$) while Olympiad problems ($N=20$) hit the base model's capability floor (0.0\%).}
+  \label{fig:human_rerank}
+\end{figure*}
+
+\subsection{Inference-Time Best-of-3 Reranking}
+We further tested \texttt{GONIT-PROOF v2.1} as a zero-training reranker for \texttt{Qwen/Qwen2.5-3B-Instruct} generating $K=3$ candidate solutions per problem and selecting the candidate with the lowest symbolic error count (Figure~\ref{fig:human_rerank}b):
+\begin{itemize}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Hard Olympiad Slice ($N=20$):} Pass@1 = \textbf{0.0\%} $\to$ Best-of-3 = \textbf{0.0\%}. Because a 3B model fails to generate even a single correct Olympiad derivation in 3 samples, reranking cannot create accuracy from zero coverage.
+  \item \textbf{Easy / Short-CoT Slice ($N=25$, \texttt{max\_new\_tokens=450}):} Pass@1 = \textbf{20.0\%} (5/25) $\to$ Best-of-3 = \textbf{24.0\%} (6/25), achieving a \textbf{+4.0\,pp} accuracy gain without any verifier fine-tuning.
+\end{itemize}
+
+\section{Limitations and Future Work}
+
+\begin{enumerate}
+  \setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+  \item \textbf{Single-Author Human Audit:} BanglaProcessBench ($N=100$) was audited by a single annotator; adding an independent second human annotator will enable inter-annotator Cohen's $\kappa$ reporting.
+  \item \textbf{Hybrid Neuro-Symbolic Verification:} Our human audit proves that pure SymPy verifiers miss semantic proof gaps while over-flagging multi-case algebra. Routing SymPy-flagged equations to a stronger LLM verifier (e.g., 7B--14B reasoning models) to filter false positives and catch incomplete proofs is the most promising next step.
+  \item \textbf{Multimodal Problem Filtering:} Several \texttt{Bangla-Math} items reference external figures (\texttt{\textbackslash includegraphics}) unavailable in text-only CSVs; filtering or pairing these with visual inputs is necessary for clean benchmarking.
+\end{enumerate}
+
+\section{Conclusion}
+
+GONIT-PROOF v2.1 and BanglaProcessBench establish an open, reproducible foundation for step-level verification in Bengali mathematical reasoning. While SymPy hardening expands dataset coverage to 80.82\% (+20.69\,pp) and delivers a +4.0\,pp Best-of-3 reranking lift on solvable short-CoT problems, our 100-problem human audit exposes the fundamental ceiling of pure symbolic checkers on Olympiad prose (38.00\%--47.73\% precision) and documents that 40\% of sampled dataset solutions contain genuine reasoning or completeness errors. All code, the 100-row human-audited benchmark, step-level logs, and a live Gradio web interface are released under the MIT license.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{banglamath2025}
+BanglaMATH Authors, ``BanglaMATH: Benchmarking Bengali mathematical reasoning,'' in \emph{Proc.\ MathNLP Workshop}, ACL Anthology (\url{https://aclanthology.org/2025.mathnlp-main.10/}), 2025.
+
+\bibitem{ganitllm2026}
+GanitLLM Authors, ``GanitLLM: Advancing mathematical reasoning in Bengali,'' \emph{arXiv preprint} (\url{https://arxiv.org/html/2601.06767v1}), Jan.\ 2026.
+
+\bibitem{gsmplusbn2026}
+GSM-Plus-BN Authors, ``GSM-Plus-BN: Robustness evaluation of Bengali mathematical reasoning,'' \emph{arXiv preprint} (\url{https://arxiv.org/abs/2607.13248}), Jul.\ 2026.
+
+\bibitem{bestofl2026}
+Best-of-L Authors, ``Best-of-L: Process-guided inference-time scaling for mathematical reasoning,'' in \emph{Findings of EACL} (\url{https://aclanthology.org/2026.findings-eacl.99.pdf}), 2026.
+
+\bibitem{meurer2017sympy}
+A.~Meurer et al., ``SymPy: Symbolic computing in Python,'' \emph{PeerJ Computer Science}, vol.~3, e103, 2017.
+\end{thebibliography}
+
+\end{document}
