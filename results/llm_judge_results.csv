@@ -1,0 +1,25 @@
+﻿row_id,v1_incorrect_count,incorrect_equation_count,error_types,llm_judge_flag,llm_reason
+2,6,5,ALGEBRAIC_STEP_DRIFT,1,Incorrect solution approach; lacks final count calculation
+4,4,3,ALGEBRAIC_STEP_DRIFT,1,Calculation mistake in simplification
+5,7,2,ARITHMETIC_ERROR,1,incomplete_calculation
+6,4,3,ALGEBRAIC_STEP_DRIFT,1,Incorrect approach in solving the equation
+10,8,8,ALGEBRAIC_STEP_DRIFT|ARITHMETIC_ERROR,1,omitted_final_calculation_or_logic
+12,2,1,ALGEBRAIC_IDENTITY_ERROR,0,correct
+13,8,2,ARITHMETIC_ERROR,1,incomplete_calculation
+17,4,10,ALGEBRAIC_STEP_DRIFT|ARITHMETIC_ERROR,0,solved_correctly
+30,2,15,ALGEBRAIC_STEP_DRIFT|ARITHMETIC_ERROR,1,Incorrect interpretation of LCM equation
+31,3,5,ALGEBRAIC_STEP_DRIFT,1,incorrect_arithmetic
+33,9,1,ARITHMETIC_ERROR,1,Math calculation error in determining the minimum number of branches
+49,5,1,ALGEBRAIC_STEP_DRIFT,0,correct
+0,0,0,NONE,0,correct
+1,1,0,NONE,1,No prime satisfies the condition
+3,0,0,NONE,0,correct
+7,0,0,NONE,1,Incorrect calculation of permutations
+8,0,0,NONE,1,Calculation error in simplification steps
+9,0,0,NONE,0,correct
+11,1,0,NONE,1,Calculation error in reasoning
+14,2,0,NONE,1,Logical error in backward calculation
+15,0,0,NONE,1,Calculation error in determining favorable outcomes
+16,0,0,NONE,1,Incorrect mathematical formulation
+18,0,0,NONE,0,sufficient
+19,0,0,NONE,0,correct
