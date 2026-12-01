@@ -66,3 +66,9 @@ python app/hf_space_app.py
 ## License
 
 MIT License. See [LICENSE](LICENSE).
+
+## Citation
+
+If you use GONIT-PROOF or BanglaProcessBench in your work, please cite:
+
+- **DOI:** [10.5281/zenodo.24725248](https://doi.org/10.5281/zenodo.24725248)
